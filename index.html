@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gig driver tracker</title>
+<meta name="claude:search" content="A phone-first mileage, earnings and tax set-aside tracker for delivery and rideshare drivers. Start a shift, log each stop with two numbers, and see what to set aside for taxes. Includes totals by week, month, quarter and year, an expense log, CSV export and backup. Also known as a gig driver mileage log or DoorDash earnings tracker.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#131a26">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Driver Log">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one thumb-reach column, a dark road slab for the one number, big two-field stop entry. */
+:root{--bg:#eef0f3;--surface:#fff;--ink:#131a26;--muted:#5b6575;--line:#d5dae2;--accent:#f2b705;--accent-ink:#1a1400;--money:#0f7a4a;--warn:#b3261e;--slab:#131a26;--slab-ink:#f4f6f9;--slab-muted:#aab4c3;
+--display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;--body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f141c;--surface:#19212d;--ink:#eef1f5;--muted:#9aa5b5;--line:#2b3645;--accent:#f7c21a;--money:#3ccf8e;--warn:#ff8a80;--slab:#222c3b}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f141c;--surface:#19212d;--ink:#eef1f5;--muted:#9aa5b5;--line:#2b3645;--accent:#f7c21a;--money:#3ccf8e;--warn:#ff8a80;--slab:#222c3b}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.45 var(--body);padding:0 16px 96px;max-width:560px;margin:0 auto;-webkit-text-size-adjust:100%}
+h1,h2,h3{font-family:var(--display);font-weight:700;letter-spacing:.01em;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.num{font-family:var(--display);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0 10px}
+.top h1{font-size:24px;text-transform:uppercase}
+.top .live{font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.top .live.on{background:var(--money);border-color:var(--money);color:#fff}
+.banner{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:14px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+.banner button{flex:none}
+</style>
+<header class="top">
+  <h1>Gig Driver Tracker</h1>
+  <span class="live" id="liveBadge">Off shift</span>
+</header>
+<div id="banners"></div>
+
+<style>
+.slab{background:var(--slab);color:var(--slab-ink);border-radius:16px;padding:18px 18px 16px;position:relative;overflow:hidden;margin-bottom:14px}
+.slab::after{content:"";position:absolute;left:18px;right:18px;bottom:8px;height:3px;background:repeating-linear-gradient(90deg,var(--accent) 0 22px,transparent 22px 40px);opacity:.85}
+.slab .label{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--slab-muted)}
+.slab .big{font-size:64px;line-height:1;color:var(--accent);margin:4px 0 6px}
+.slab .sub{font-size:14px;color:var(--slab-muted);padding-bottom:10px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.card h2{font-size:20px;text-transform:uppercase;margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.chip{border:1.5px solid var(--line);background:transparent;border-radius:999px;padding:8px 14px;font-weight:600;font-size:15px}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.field label{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.field input,.field select,.field textarea{width:100%;background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:12px;font-size:18px}
+.field input.xl{font:700 34px/1.1 var(--display);padding:12px 12px;text-align:center}
+.row{display:flex;gap:10px;align-items:flex-end}
+.btn{border:0;border-radius:12px;padding:14px 16px;font-weight:700;font-size:17px;background:var(--line);color:var(--ink)}
+.btn.go{background:var(--accent);color:var(--accent-ink);width:100%;font:700 26px/1 var(--display);text-transform:uppercase;letter-spacing:.03em;padding:18px}
+.btn.ghost{background:transparent;border:1.5px solid var(--line)}
+.btn.small{padding:8px 12px;font-size:14px;border-radius:9px}
+.btn.danger{color:var(--warn);border-color:var(--warn)}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 8px;text-align:center;min-width:0}
+.tile .v{font-size:26px;line-height:1.1}
+.tile .k{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.err{color:var(--warn);font-size:14px;font-weight:600;margin-top:8px}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.list li:first-child{border-top:0}
+.list .what{min-width:0;flex:1}
+.list .what b{display:block;font-weight:600}
+.list .what span{font-size:13px;color:var(--muted)}
+.list .amt{font-size:22px;text-align:right;white-space:nowrap}
+.pair{display:flex;gap:10px;margin-top:12px}
+.pair .btn{flex:1}
+</style>
+<main>
+<section id="tab-drive" aria-label="Drive"></section>
+
+<style>
+.seg{display:grid;grid-template-columns:repeat(5,1fr);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:14px}
+.seg button{border:0;background:transparent;border-radius:9px;padding:9px 2px;font-weight:600;font-size:14px;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.lines{margin:0}
+.lines div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.lines div:first-child{border-top:0}
+.lines dt{color:var(--muted)}
+.lines dd{margin:0;font-size:20px;text-align:right}
+.lines .total dt{color:var(--ink);font-weight:700}
+.lines .total dd{font-size:26px;color:var(--money)}
+.bars{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:120px;margin-top:6px}
+.bars .col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;min-width:0}
+.bars .bar{width:100%;background:var(--accent);border-radius:5px 5px 0 0;min-height:2px}
+.bars .bar.zero{background:var(--line)}
+.bars .d{font-size:11px;font-weight:600;color:var(--muted)}
+.bars .a{font-size:12px}
+.note{font-size:13px;color:var(--muted);margin:8px 0 0}
+</style>
+<section id="tab-totals" aria-label="Totals" hidden></section>
+
+<style>
+.day{font:700 15px var(--display);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:14px 2px 6px}
+.shift{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-bottom:8px;overflow:hidden}
+.shift>button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;background:transparent;border:0;padding:12px 14px;text-align:left}
+.shift .edit{padding:0 14px 14px;border-top:1px solid var(--line)}
+.shift .edit .row{margin-top:12px}
+</style>
+<section id="tab-log" aria-label="Log" hidden></section>
+
+<style>
+.rates{width:100%;border-collapse:collapse}
+.rates td{padding:6px 0;border-top:1px solid var(--line);vertical-align:middle}
+.rates tr:first-child td{border-top:0}
+.rates input{width:100px;background:var(--bg);border:1.5px solid var(--line);border-radius:8px;padding:8px;font-size:16px;text-align:right}
+.stack{display:flex;flex-direction:column;gap:10px}
+</style>
+<section id="tab-settings" aria-label="Settings" hidden></section>
+</main>
+
+<style>
+.nav{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);display:flex;justify-content:center;padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));z-index:5}
+.nav div{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;width:100%;max-width:560px}
+.nav button{border:0;background:transparent;border-radius:10px;padding:10px 4px;font:700 16px var(--display);text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.nav button[aria-current="page"]{background:var(--ink);color:var(--bg)}
+.scrim{position:fixed;inset:0;background:rgba(8,12,18,.55);display:flex;align-items:flex-end;justify-content:center;z-index:10}
+.sheet{background:var(--surface);color:var(--ink);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px 22px;max-height:92%;overflow:auto}
+.sheet h2{font-size:24px;text-transform:uppercase;margin-bottom:12px}
+.sheet .stack{gap:12px}
+.toast{position:fixed;left:16px;right:16px;bottom:78px;max-width:528px;margin:0 auto;background:var(--slab);color:var(--slab-ink);border-radius:12px;padding:10px 12px 10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;z-index:8;font-weight:600}
+.toast button{background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:8px 12px;font-weight:700}
+</style>
+<nav class="nav" aria-label="Sections"><div>
+  <button data-tab="drive" aria-current="page">Drive</button>
+  <button data-tab="totals">Totals</button>
+  <button data-tab="log">Log</button>
+  <button data-tab="settings">Settings</button>
+</div></nav>
+<div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<style>
+.report{position:fixed;inset:0;background:#fff;color:#111;z-index:20;overflow:auto;padding:20px 16px 40px;font:400 13px/1.4 var(--body);color-scheme:light}
+.report .wrap{max-width:780px;margin:0 auto}
+.report .bar{display:flex;gap:10px;margin-bottom:8px}
+.report .bar .btn{background:#131a26;color:#fff;flex:1}
+.report .bar .btn.ghost{background:#fff;color:#131a26;border-color:#131a26}
+.report .hint{font-size:13px;color:#444;margin:0 0 16px}
+.report h2{font-size:28px;text-transform:uppercase}
+.report h3{font-size:17px;text-transform:uppercase;margin:20px 0 6px}
+.report .scroll{overflow-x:auto}
+.report table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.report th,.report td{text-align:left;padding:5px 6px;border-bottom:1px solid #ccc;vertical-align:top;white-space:nowrap}
+.report th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#444}
+.report .r{text-align:right}
+.report .sum td{font-size:15px;white-space:normal}
+.report .sum tr:last-child td{font-weight:700;border-bottom:2px solid #111}
+.report .foot{font-size:12px;color:#444;margin-top:16px}
+@page{size:landscape;margin:12mm}
+@media print{body{background:#fff;padding:0;max-width:none}.report{font-size:11px}.report .wrap{max-width:none}body>*:not(.report){display:none!important}.report{position:static;padding:0;overflow:visible}.report .bar,.report .hint{display:none}.report .scroll{overflow:visible}}
+</style>
+<div class="report" id="report" hidden></div>
+
+<script>
+"use strict";
+const KEY = "gigdriver.v1";
+const CATS = {
+  tolls:   {name: "Tolls and parking", ded: true},
+  phone:   {name: "Phone and data", ded: true},
+  supplies:{name: "Supplies (bags, mounts)", ded: true},
+  other:   {name: "Other business cost", ded: true},
+  gas:     {name: "Gas or charging", ded: false},
+  repairs: {name: "Repairs and maintenance", ded: false},
+  insurance:{name: "Insurance", ded: false}
+};
+const DEFAULTS = {
+  v: 1, sample: false, shifts: [], expenses: [],
+  settings: {
+    pct: 25, odoMode: false, lastPlatform: "DoorDash", lastBackup: 0,
+    platforms: ["DoorDash", "Uber Eats", "Instacart", "Grubhub", "Spark", "Amazon Flex", "Other"],
+    // IRS business rate per mile. 2026 changed mid-year. Edit the 2027 line when the IRS posts it.
+    rates: [{from: "2026-01-01", rate: 0.725}, {from: "2026-07-01", rate: 0.76}, {from: "2027-01-01", rate: 0.76}]
+  }
+};
+let state, tab = "drive", period = "week", openShift = null, memoryOnly = false, ticker = null, toastTimer = null, armed = null;
+
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const usd = n => (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const usd0 = n => (n < 0 ? "-$" : "$") + Math.round(Math.abs(n)).toLocaleString("en-US");
+const mi = n => (Math.round(n * 10) / 10).toLocaleString("en-US");
+const num = v => { const n = parseFloat(String(v).replace(/[$,\s]/g, "")); return isFinite(n) ? n : null; };
+const dkey = ts => { const d = new Date(ts); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const clock = ts => new Date(ts).toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit"});
+const dayName = ts => new Date(ts).toLocaleDateString("en-US", {weekday: "long", month: "short", day: "numeric"});
+function dur(ms) { const m = Math.max(0, Math.round(ms / 60000)); return Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m"; }
+
+/* ---------- math ---------- */
+function rateFor(ts) {
+  const k = dkey(ts); let r = 0;
+  for (const x of [...state.settings.rates].sort((a, b) => a.from < b.from ? -1 : 1)) if (x.from <= k) r = x.rate;
+  return r || state.settings.rates[0].rate;
+}
+function shiftPay(s) { return s.totalPay != null ? s.totalPay : s.stops.reduce((a, x) => a + (x.pay || 0), 0); }
+function shiftMiles(s) {
+  if (s.milesOverride != null) return s.milesOverride;
+  if (s.startOdo != null) {
+    let m = s.startOdo;
+    for (const x of s.stops) if (x.odo != null && x.odo > m) m = x.odo;
+    if (s.endOdo != null && s.endOdo > m) m = s.endOdo;
+    if (m > s.startOdo) return m - s.startOdo;
+  }
+  return s.stops.reduce((a, x) => a + (x.miles || 0), 0);
+}
+function lastOdo(s) {
+  let m = s.startOdo;
+  for (const x of s.stops) if (x.odo != null && (m == null || x.odo > m)) m = x.odo;
+  return m;
+}
+function range(k) {
+  const a = new Date(); a.setHours(0, 0, 0, 0); let b;
+  if (k === "day") { b = new Date(a); b.setDate(b.getDate() + 1); }
+  if (k === "week") { a.setDate(a.getDate() - (a.getDay() + 6) % 7); b = new Date(a); b.setDate(b.getDate() + 7); }
+  if (k === "month") { a.setDate(1); b = new Date(a); b.setMonth(b.getMonth() + 1); }
+  if (k === "quarter") { a.setDate(1); a.setMonth(Math.floor(a.getMonth() / 3) * 3); b = new Date(a); b.setMonth(b.getMonth() + 3); }
+  if (k === "year") { a.setMonth(0, 1); b = new Date(a); b.setFullYear(b.getFullYear() + 1); }
+  return [a.getTime(), b.getTime()];
+}
+function totals(a, b) {
+  const now = Date.now(); let pay = 0, miles = 0, ded = 0, ms = 0, n = 0, stops = 0, exDed = 0, exCar = 0;
+  for (const s of state.shifts) {
+    if (s.start < a || s.start >= b) continue;
+    const m = shiftMiles(s); pay += shiftPay(s); miles += m; ded += m * rateFor(s.start);
+    ms += (s.end || now) - s.start; n++; stops += s.stops.length;
+  }
+  for (const e of state.expenses) {
+    if (e.t < a || e.t >= b) continue;
+    if (CATS[e.cat] && CATS[e.cat].ded) exDed += e.amount; else exCar += e.amount;
+  }
+  const profit = pay - ded - exDed;
+  return {pay, miles, ded, ms, n, stops, exDed, exCar, profit, aside: Math.max(0, profit) * state.settings.pct / 100};
+}
+function nextTaxDate() {
+  const t = new Date(); t.setHours(0, 0, 0, 0); const y = t.getFullYear();
+  const c = [[y, 0, 15], [y, 3, 15], [y, 5, 15], [y, 8, 15], [y + 1, 0, 15]].map(p => {
+    const d = new Date(p[0], p[1], p[2]);
+    if (d.getDay() === 6) d.setDate(17); if (d.getDay() === 0) d.setDate(16);
+    return d;
+  });
+  return c.find(d => d >= t);
+}
+
+/* ---------- storage ---------- */
+function load(hot) {
+  let s = null;
+  try { const raw = localStorage.getItem(KEY); if (raw) s = JSON.parse(raw); } catch (e) { memoryOnly = true; }
+  if (!s && hot && hot.shifts) s = hot;
+  if (!s) { s = JSON.parse(JSON.stringify(DEFAULTS)); seedSample(s); }
+  s.settings = Object.assign({}, DEFAULTS.settings, s.settings || {});
+  s.shifts = s.shifts || []; s.expenses = s.expenses || [];
+  return s;
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { memoryOnly = true; }
+  render();
+}
+function dropSample() { if (state.sample) { state.shifts = []; state.expenses = []; state.sample = false; } }
+function seedSample(s) {
+  const base = new Date(); base.setHours(17, 30, 0, 0);
+  const plan = [[5, [[7.25, 3.1], [9.5, 4.4], [6, 2.2], [12.75, 5.8], [8, 3.9]]], [4, [[10.5, 4.9], [6.75, 2.6], [8.25, 3.3]]],
+    [3, [[7, 2.8], [14, 6.7], [9.25, 4.1], [6.5, 2.4]]], [1, [[11, 5.2], [8.5, 3.6], [7.75, 3], [9, 4.3], [13.5, 6.1], [6.25, 2.5]]]];
+  s.sample = true;
+  for (const [ago, stops] of plan) {
+    const start = base.getTime() - ago * 864e5;
+    s.shifts.push({id: uid(), platform: ago === 3 ? "Uber Eats" : "DoorDash", start, end: start + stops.length * 26 * 6e4, startOdo: null, endOdo: null,
+      stops: stops.map((p, i) => ({id: uid(), t: start + (i + 1) * 25 * 6e4, pay: p[0], miles: p[1]}))});
+  }
+  s.expenses.push({id: uid(), t: base.getTime() - 4 * 864e5, cat: "gas", amount: 38.2, note: ""});
+  s.expenses.push({id: uid(), t: base.getTime() - 3 * 864e5, cat: "tolls", amount: 4.5, note: "Parking garage"});
+}
+const active = () => state.shifts.find(s => !s.end);
+
+/* ---------- render ---------- */
+function render() {
+  const a = active();
+  $("liveBadge").textContent = a ? "On shift" : "Off shift";
+  $("liveBadge").classList.toggle("on", !!a);
+  renderBanners();
+  if (tab === "drive") renderDrive();
+  if (tab === "totals") renderTotals();
+  if (tab === "log") renderLog();
+  if (tab === "settings") renderSettings();
+  clearInterval(ticker); ticker = null;
+  if (a && tab === "drive") ticker = setInterval(tick, 15000);
+}
+function renderBanners() {
+  let h = "";
+  if (state.sample) h += '<div class="banner"><span>These are sample numbers so you can see how it works.</span><button class="btn small" data-act="clearSample">Clear them</button></div>';
+  if (memoryOnly) h += '<div class="banner"><span>This browser is blocking saved data. Your log will be lost when you close the page, so copy a backup from Settings.</span></div>';
+  const real = !state.sample && state.shifts.length >= 3, lb = state.settings.lastBackup;
+  if (real && Date.now() - lb > 7 * 864e5 && tab !== "settings")
+    h += '<div class="banner"><span>' + (lb ? "Your last backup is over a week old." : "You have not backed up your log yet.") + ' It only lives on this phone.</span><button class="btn small" data-tab="settings">Back up</button></div>';
+  $("banners").innerHTML = h;
+}
+function slab() {
+  const [a, b] = range("week"), t = totals(a, b);
+  return '<div class="slab"><div class="label">Set aside for taxes this week</div><div class="big num">' + usd0(t.aside) + '</div>' +
+    '<div class="sub">' + usd(t.pay) + ' earned, ' + mi(t.miles) + ' miles, ' + usd(t.ded) + ' mileage deduction</div></div>';
+}
+function renderDrive() {
+  const s = active(), st = state.settings; let h = "";
+  if (!s) {
+    h += slab();
+    h += '<div class="card"><h2>Start a shift</h2><div class="chips" role="group" aria-label="App">' +
+      st.platforms.map(p => '<button class="chip" data-act="platform" data-p="' + esc(p) + '" aria-pressed="' + (p === st.lastPlatform) + '">' + esc(p) + '</button>').join("") + '</div>' +
+      '<div class="field" style="margin-bottom:12px"><label for="startOdo">Odometer now ' + (st.odoMode ? "" : "(optional)") + '</label><input id="startOdo" inputmode="decimal" autocomplete="off" placeholder="e.g. 48210"></div>' +
+      '<button class="btn go" data-act="start">Start shift</button><div class="err" id="startErr" hidden></div></div>';
+    const last = [...state.shifts].filter(x => x.end).sort((x, y) => y.start - x.start)[0];
+    if (last) h += '<div class="card"><h2>Last shift</h2><ul class="list"><li><div class="what"><b>' + esc(last.platform) + '</b><span>' + dayName(last.start) + ', ' + dur(last.end - last.start) + ', ' + mi(shiftMiles(last)) + ' mi</span></div><div class="amt num">' + usd(shiftPay(last)) + '</div></li></ul></div>';
+  } else {
+    const pay = shiftPay(s), miles = shiftMiles(s);
+    h += '<div class="tiles"><div class="tile"><div class="v num">' + usd0(pay) + '</div><div class="k">Earned</div></div>' +
+      '<div class="tile"><div class="v num">' + mi(miles) + '</div><div class="k">Miles</div></div>' +
+      '<div class="tile"><div class="v num" id="perHour"></div><div class="k">Per hour</div></div>' +
+      '<div class="tile"><div class="v num" id="elapsed"></div><div class="k">' + esc(s.platform) + '</div></div></div>';
+    h += '<form class="card" id="stopForm" autocomplete="off"><h2>Stop ' + (s.stops.length + 1) + '</h2><div class="row">' +
+      '<div class="field"><label for="stopPay">Earned $</label><input class="xl" id="stopPay" inputmode="decimal" placeholder="0.00" enterkeyhint="next"></div>' +
+      '<div class="field"><label for="stopMiles">' + (st.odoMode ? "Odometer now" : "Miles") + '</label><input class="xl" id="stopMiles" inputmode="decimal" placeholder="' + (st.odoMode ? (lastOdo(s) != null ? Math.round(lastOdo(s)) : "48214") : "0.0") + '" enterkeyhint="done"></div></div>' +
+      '<div class="err" id="stopErr" hidden></div><div style="margin-top:12px"><button class="btn go" type="submit">Save stop</button></div></form>';
+    h += '<div class="pair"><button class="btn ghost" data-act="expense">Add expense</button><button class="btn" data-act="endSheet">End shift</button></div>';
+    if (s.stops.length) h += '<div class="card" style="margin-top:14px"><h2>This shift</h2><ul class="list">' +
+      [...s.stops].reverse().map((x, i) => '<li><div class="what"><b>Stop ' + (s.stops.length - i) + '</b><span>' + clock(x.t) + (x.miles ? ', ' + mi(x.miles) + ' mi' : '') + (x.odo != null ? ', odometer ' + Math.round(x.odo).toLocaleString("en-US") : '') + '</span></div>' +
+        '<div class="amt num">' + usd(x.pay || 0) + '</div><button class="btn small ghost danger" data-act="delStop" data-id="' + x.id + '">' + (armed === x.id ? "Sure?" : "Remove") + '</button></li>').join("") + '</ul></div>';
+  }
+  $("tab-drive").innerHTML = h;
+  tick();
+}
+function tick() {
+  const s = active(); if (!s || !$("elapsed")) return;
+  const ms = Date.now() - s.start;
+  const mm = Math.round(ms / 60000); $("elapsed").textContent = Math.floor(mm / 60) + ":" + String(mm % 60).padStart(2, "0");
+  $("perHour").textContent = ms > 5 * 6e4 ? usd0(shiftPay(s) / (ms / 36e5)) : "$0";
+}
+function renderTotals() {
+  const names = {day: "Today", week: "Week", month: "Month", quarter: "Quarter", year: "Year"};
+  const [a, b] = range(period), t = totals(a, b), hrs = t.ms / 36e5;
+  let h = '<div class="seg" role="group" aria-label="Period">' + Object.keys(names).map(k => '<button data-act="period" data-k="' + k + '" aria-pressed="' + (k === period) + '">' + names[k] + '</button>').join("") + '</div>';
+  h += '<div class="card"><h2>' + names[period] + ' at a glance</h2><dl class="lines">' +
+    '<div><dt>Earned (' + t.n + (t.n === 1 ? ' shift, ' : ' shifts, ') + t.stops + ' stops)</dt><dd class="num">' + usd(t.pay) + '</dd></div>' +
+    '<div><dt>Miles driven</dt><dd class="num">' + mi(t.miles) + '</dd></div>' +
+    '<div><dt>Mileage deduction</dt><dd class="num">-' + usd(t.ded) + '</dd></div>' +
+    '<div><dt>Other deductible costs</dt><dd class="num">-' + usd(t.exDed) + '</dd></div>' +
+    '<div><dt>Taxable profit (estimate)</dt><dd class="num">' + usd(t.profit) + '</dd></div>' +
+    '<div class="total"><dt>Set aside for taxes (' + state.settings.pct + '%)</dt><dd class="num">' + usd(t.aside) + '</dd></div></dl>' +
+    '<p class="note">Gas, repairs and insurance (' + usd(t.exCar) + ' logged) are already covered by the mileage rate, so they are tracked but not deducted twice. Estimates only. Your tax preparer has the final say.</p></div>';
+  h += '<div class="tiles"><div class="tile"><div class="v num">' + (hrs > 0.05 ? usd(t.pay / hrs) : "$0") + '</div><div class="k">Per hour</div></div>' +
+    '<div class="tile"><div class="v num">' + (t.miles ? usd(t.pay / t.miles) : "$0") + '</div><div class="k">Per mile</div></div>' +
+    '<div class="tile"><div class="v num">' + (t.stops ? usd(t.pay / t.stops) : "$0") + '</div><div class="k">Per stop</div></div>' +
+    '<div class="tile"><div class="v num">' + dur(t.ms).replace(" ", "") + '</div><div class="k">On shift</div></div></div>';
+  const days = []; const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  for (let i = 6; i >= 0; i--) { const s = d0.getTime() - i * 864e5; days.push({s, pay: totals(s, s + 864e5).pay}); }
+  const max = Math.max(1, ...days.map(x => x.pay));
+  h += '<div class="card"><h2>Last 7 days earned</h2><div class="bars">' + days.map(x => '<div class="col"><span class="a num">' + (x.pay ? usd0(x.pay) : "") + '</span><div class="bar' + (x.pay ? "" : " zero") + '" style="height:' + Math.round(x.pay / max * 78) + '%"></div><span class="d">' + new Date(x.s).toLocaleDateString("en-US", {weekday: "short"}) + '</span></div>').join("") + '</div></div>';
+  const nd = nextTaxDate(), q = range("quarter"), tq = totals(q[0], q[1]);
+  h += '<div class="card"><h2>Next estimated tax payment</h2><ul class="list"><li><div class="what"><b>' + nd.toLocaleDateString("en-US", {weekday: "long", month: "long", day: "numeric", year: "numeric"}) + '</b><span>Set aside so far this quarter</span></div><div class="amt num">' + usd(tq.aside) + '</div></li></ul></div>';
+  $("tab-totals").innerHTML = h;
+}
+function renderLog() {
+  let h = '<div class="pair" style="margin:0 0 6px"><button class="btn ghost" data-act="pastSheet">Add a past shift</button><button class="btn ghost" data-act="expense">Add expense</button></div>';
+  const items = [...state.shifts.map(s => ({t: s.start, s})), ...state.expenses.map(e => ({t: e.t, e}))].sort((x, y) => y.t - x.t);
+  if (!items.length) h += '<div class="card" style="margin-top:14px"><p class="muted" style="margin:0">No shifts yet. Start one from the Drive tab, or add a past shift here.</p></div>';
+  let cur = "";
+  for (const it of items) {
+    const k = dkey(it.t); if (k !== cur) { cur = k; h += '<div class="day">' + dayName(it.t) + '</div>'; }
+    if (it.s) {
+      const s = it.s, open = openShift === s.id;
+      h += '<div class="shift"><button data-act="toggle" data-id="' + s.id + '" aria-expanded="' + open + '"><span class="what"><b>' + esc(s.platform) + (s.end ? "" : " (on shift)") + '</b><span class="muted" style="font-size:13px">' + clock(s.start) + (s.end && s.end > s.start ? " to " + clock(s.end) : "") + ', ' + s.stops.length + ' stops, ' + mi(shiftMiles(s)) + ' mi</span></span><span class="amt num" style="font-size:22px">' + usd(shiftPay(s)) + '</span></button>';
+      if (open) h += '<div class="edit"><div class="row"><div class="field"><label for="e-pay">Earned $</label><input id="e-pay" inputmode="decimal" value="' + shiftPay(s).toFixed(2) + '"></div><div class="field"><label for="e-mi">Miles</label><input id="e-mi" inputmode="decimal" value="' + mi(shiftMiles(s)).replace(/,/g, "") + '"></div></div>' +
+        '<div class="pair"><button class="btn" data-act="saveShift" data-id="' + s.id + '">Save changes</button><button class="btn ghost danger" data-act="delShift" data-id="' + s.id + '">' + (armed === s.id ? "Tap again to delete" : "Delete shift") + '</button></div></div>';
+      h += '</div>';
+    } else {
+      const e = it.e, c = CATS[e.cat] || CATS.other;
+      h += '<div class="shift"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px"><span class="what"><b>' + esc(c.name) + '</b><span class="muted" style="font-size:13px">' + (c.ded ? "Deductible" : "Covered by mileage rate") + (e.note ? ", " + esc(e.note) : "") + '</span></span><span class="amt num" style="font-size:22px">-' + usd(e.amount) + '</span><button class="btn small ghost danger" data-act="delExp" data-id="' + e.id + '">' + (armed === e.id ? "Sure?" : "Remove") + '</button></div></div>';
+    }
+  }
+  $("tab-log").innerHTML = h;
+}
+function renderSettings() {
+  const st = state.settings;
+  let h = '<div class="card"><h2>Taxes</h2><div class="field"><label for="setPct">Set aside this % of profit</label><input id="setPct" inputmode="decimal" value="' + st.pct + '"></div><p class="note">25% is a common starting point for self-employment tax plus income tax. Raise it if you have other income.</p></div>';
+  h += '<div class="card"><h2>How you enter miles</h2><div class="chips" role="group" aria-label="Miles entry" style="margin-bottom:0"><button class="chip" data-act="odo" data-v="0" aria-pressed="' + !st.odoMode + '">Miles per stop</button><button class="chip" data-act="odo" data-v="1" aria-pressed="' + !!st.odoMode + '">Odometer reading</button></div><p class="note">Odometer mode: type what your dash shows and the miles are worked out for you. It also catches the miles between orders.</p></div>';
+  h += '<div class="card"><h2>IRS mileage rate</h2><table class="rates">' + st.rates.map((r, i) => '<tr><td><label for="rate' + i + '">From ' + new Date(r.from + "T12:00").toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"}) + '</label></td><td style="text-align:right">$ <input id="rate' + i + '" data-rate="' + i + '" inputmode="decimal" value="' + r.rate + '"></td></tr>').join("") + '</table><p class="note">Dollars per business mile. The 2027 line carries over the late-2026 rate until the IRS posts the new one. Change it here when they do.</p></div>';
+  h += '<div class="card"><h2>Your apps</h2><div class="field"><label for="setPlat">One per line</label><textarea id="setPlat" rows="5">' + esc(st.platforms.join("\n")) + '</textarea></div></div>';
+  h += '<div class="card"><h2>Export and backup</h2><div class="stack"><button class="btn" data-act="reportSheet">Report for your records (PDF)</button><button class="btn" data-act="csvLog">Mileage and earnings log (CSV)</button><button class="btn" data-act="csvExp">Expenses (CSV)</button><button class="btn" data-act="backup">Back up everything</button><button class="btn ghost" data-act="restoreSheet">Restore from a backup</button></div><p class="note">' + (st.lastBackup ? "Last backup: " + dayName(st.lastBackup) + "." : "No backup yet.") + ' Your log is stored only in this browser on this phone. Back it up weekly.</p></div>';
+  $("tab-settings").innerHTML = h;
+}
+
+/* ---------- sheets and toast ---------- */
+function openSheet(html) { $("sheet").innerHTML = html; $("scrim").hidden = false; const f = $("sheet").querySelector("input,select,textarea"); if (f) f.focus(); }
+function closeSheet() { $("scrim").hidden = true; $("sheet").innerHTML = ""; }
+function toast(msg, undo) {
+  clearTimeout(toastTimer);
+  $("toast").innerHTML = '<span>' + esc(msg) + '</span>' + (undo ? '<button data-act="undo">Undo</button>' : '');
+  $("toast").hidden = false; toast.undo = undo || null;
+  toastTimer = setTimeout(() => { $("toast").hidden = true; }, undo ? 7000 : 3000);
+}
+function fail(id, msg) { const e = $(id); e.textContent = msg; e.hidden = false; }
+function sheetEnd() {
+  const s = active(), sum = shiftPay(s);
+  openSheet('<h2>End shift</h2><div class="stack">' +
+    (s.startOdo != null ? '<div class="field"><label for="endOdo">Odometer now</label><input id="endOdo" inputmode="decimal" placeholder="' + Math.round(lastOdo(s)) + '"></div>'
+      : '<div class="field"><label for="endMiles">Total miles this shift</label><input id="endMiles" inputmode="decimal" value="' + mi(shiftMiles(s)).replace(/,/g, "") + '"></div>') +
+    '<div class="field"><label for="endPay">Total earned $ (check it against the app)</label><input id="endPay" inputmode="decimal" value="' + sum.toFixed(2) + '"></div>' +
+    '<div class="err" id="endErr" hidden></div><button class="btn go" data-act="end">End shift</button><button class="btn ghost" data-act="close">Keep driving</button></div>');
+}
+function sheetExpense() {
+  openSheet('<h2>Add expense</h2><div class="stack"><div class="field"><label for="exCat">What was it</label><select id="exCat">' + Object.keys(CATS).map(k => '<option value="' + k + '">' + CATS[k].name + '</option>').join("") + '</select></div>' +
+    '<div class="field"><label for="exAmt">Amount $</label><input id="exAmt" inputmode="decimal" placeholder="0.00"></div><div class="field"><label for="exNote">Note (optional)</label><input id="exNote" maxlength="60"></div>' +
+    '<div class="err" id="exErr" hidden></div><button class="btn go" data-act="saveExp">Save expense</button><button class="btn ghost" data-act="close">Cancel</button></div>');
+}
+function sheetPast() {
+  openSheet('<h2>Add a past shift</h2><div class="stack"><div class="row"><div class="field"><label for="paDate">Date</label><input id="paDate" type="date" value="' + dkey(Date.now()) + '"></div>' +
+    '<div class="field"><label for="paPlat">App</label><select id="paPlat">' + state.settings.platforms.map(p => '<option' + (p === state.settings.lastPlatform ? " selected" : "") + '>' + esc(p) + '</option>').join("") + '</select></div></div>' +
+    '<div class="row"><div class="field"><label for="paPay">Earned $</label><input id="paPay" inputmode="decimal"></div><div class="field"><label for="paMi">Miles</label><input id="paMi" inputmode="decimal"></div><div class="field"><label for="paHr">Hours</label><input id="paHr" inputmode="decimal"></div></div>' +
+    '<div class="err" id="paErr" hidden></div><button class="btn go" data-act="savePast">Save shift</button><button class="btn ghost" data-act="close">Cancel</button></div>');
+}
+function sheetText(title, text, filename) {
+  openSheet('<h2>' + esc(title) + '</h2><div class="stack"><div class="field"><label for="outText">' + esc(filename) + '</label><textarea id="outText" rows="7" readonly>' + esc(text) + '</textarea></div>' +
+    '<button class="btn go" data-act="copyOut">Copy</button><button class="btn" data-act="dlOut" data-name="' + esc(filename) + '">Download file</button><button class="btn ghost" data-act="close">Done</button>' +
+    '<p class="note">Copy works everywhere: paste it into an email to yourself or a notes app. Download works when the app is opened in your phone browser.</p></div>');
+}
+function reportRange(k) {
+  const n = new Date(); n.setHours(0, 0, 0, 0);
+  if (k === "lastMonth") return [new Date(n.getFullYear(), n.getMonth() - 1, 1).getTime(), new Date(n.getFullYear(), n.getMonth(), 1).getTime()];
+  if (k === "lastYear") return [new Date(n.getFullYear() - 1, 0, 1).getTime(), new Date(n.getFullYear(), 0, 1).getTime()];
+  if (k === "all") return [0, 8.64e15];
+  return range(k);
+}
+function showReport(k, name) {
+  const [a, b] = reportRange(k), t = totals(a, b), sd = ts => new Date(ts).toLocaleDateString("en-US", {month: "short", day: "numeric", year: "numeric"});
+  const shifts = state.shifts.filter(s => s.start >= a && s.start < b).sort((x, y) => x.start - y.start);
+  const exps = state.expenses.filter(e => e.t >= a && e.t < b).sort((x, y) => x.t - y.t);
+  const from = k === "all" ? (shifts[0] ? shifts[0].start : Date.now()) : a, to = k === "all" ? Date.now() : Math.min(b - 1, Math.max(Date.now(), a));
+  const odo = v => v == null ? "" : Math.round(v).toLocaleString("en-US");
+  let h = '<div class="wrap"><div class="bar"><button class="btn" data-act="printReport">Save as PDF or print</button><button class="btn ghost" data-act="closeReport">Close</button></div>' +
+    '<p class="hint">On the print screen, choose Save as PDF as the printer.</p>' +
+    '<h2>Mileage and earnings report</h2><p style="margin:4px 0 0">' + esc(name) + ': ' + sd(from) + ' to ' + sd(to) + '. Prepared ' + sd(Date.now()) + '.' + (state.sample ? ' SAMPLE DATA.' : '') + '</p>' +
+    '<h3>Summary</h3><table class="sum">' +
+    '<tr><td>Gross earnings (' + t.n + ' shifts, ' + t.stops + ' stops)</td><td class="r">' + usd(t.pay) + '</td></tr>' +
+    '<tr><td>Business miles</td><td class="r">' + mi(t.miles) + '</td></tr>' +
+    '<tr><td>Standard mileage deduction</td><td class="r">' + usd(t.ded) + '</td></tr>' +
+    '<tr><td>Other deductible expenses</td><td class="r">' + usd(t.exDed) + '</td></tr>' +
+    '<tr><td>Vehicle costs logged (covered by the mileage rate, not deducted again)</td><td class="r">' + usd(t.exCar) + '</td></tr>' +
+    '<tr><td>Estimated taxable profit</td><td class="r">' + usd(t.profit) + '</td></tr></table>';
+  h += '<h3>Mileage log</h3><div class="scroll"><table><tr><th>Date</th><th>App</th><th>Time</th><th>Purpose</th><th class="r">Odometer start</th><th class="r">Odometer end</th><th class="r">Miles</th><th class="r">Rate</th><th class="r">Deduction</th><th class="r">Earned</th></tr>' +
+    (shifts.map(s => { const m = shiftMiles(s), r = rateFor(s.start); return '<tr><td>' + sd(s.start) + '</td><td>' + esc(s.platform) + '</td><td>' + (s.end && s.end > s.start ? clock(s.start) + ' to ' + clock(s.end) : clock(s.start)) + '</td><td>Deliveries (' + s.stops.length + ' stops)</td><td class="r">' + odo(s.startOdo) + '</td><td class="r">' + odo(s.endOdo != null ? s.endOdo : (s.startOdo != null ? lastOdo(s) : null)) + '</td><td class="r">' + m.toFixed(1) + '</td><td class="r">$' + r + '</td><td class="r">' + usd(m * r) + '</td><td class="r">' + usd(shiftPay(s)) + '</td></tr>'; }).join("") || '<tr><td colspan="10">No shifts in this period.</td></tr>') + '</table></div>';
+  h += '<h3>Expenses</h3><div class="scroll"><table><tr><th>Date</th><th>Category</th><th>Note</th><th>Deducted separately</th><th class="r">Amount</th></tr>' +
+    (exps.map(e => { const c = CATS[e.cat] || CATS.other; return '<tr><td>' + sd(e.t) + '</td><td>' + esc(c.name) + '</td><td>' + esc(e.note || "") + '</td><td>' + (c.ded ? "Yes" : "No") + '</td><td class="r">' + usd(e.amount) + '</td></tr>'; }).join("") || '<tr><td colspan="5">No expenses in this period.</td></tr>') + '</table></div>';
+  h += '<p class="foot">Mileage deduction uses the IRS standard business rate in effect on each date, as set in the app. Figures are estimates from entries made in the app and are not tax advice.</p></div>';
+  $("report").innerHTML = h; $("report").hidden = false; $("report").scrollTop = 0;
+}
+function csv(rows) { return rows.map(r => r.map(c => { c = String(c == null ? "" : c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(",")).join("\n"); }
+function csvLog() {
+  const rows = [["Date", "App", "Start time", "End time", "Start odometer", "End odometer", "Business miles", "Purpose", "Stops", "Earned", "Rate per mile", "Mileage deduction"]];
+  for (const s of [...state.shifts].sort((a, b) => a.start - b.start)) {
+    const m = shiftMiles(s), r = rateFor(s.start);
+    rows.push([dkey(s.start), s.platform, clock(s.start), s.end ? clock(s.end) : "", s.startOdo ?? "", s.endOdo ?? (s.startOdo != null ? lastOdo(s) : ""), m.toFixed(1), s.platform + " deliveries", s.stops.length, shiftPay(s).toFixed(2), r, (m * r).toFixed(2)]);
+  }
+  return csv(rows);
+}
+function csvExp() {
+  const rows = [["Date", "Category", "Amount", "Deducted separately", "Note"]];
+  for (const e of [...state.expenses].sort((a, b) => a.t - b.t)) rows.push([dkey(e.t), (CATS[e.cat] || CATS.other).name, e.amount.toFixed(2), CATS[e.cat] && CATS[e.cat].ded ? "Yes" : "No (covered by mileage rate)", e.note || ""]);
+  return csv(rows);
+}
+
+/* ---------- actions ---------- */
+const ACT = {
+  clearSample() { dropSample(); save(); },
+  platform(el) { state.settings.lastPlatform = el.dataset.p; save(); },
+  start() {
+    const v = $("startOdo").value.trim(), odo = v ? num(v) : null;
+    if (v && (odo == null || odo < 0)) return fail("startErr", "That odometer reading does not look like a number.");
+    if (state.settings.odoMode && odo == null) return fail("startErr", "Type your odometer reading to start, or switch to miles per stop in Settings.");
+    dropSample();
+    state.shifts.push({id: uid(), platform: state.settings.lastPlatform, start: Date.now(), end: null, startOdo: odo, endOdo: null, stops: []});
+    save(); window.scrollTo(0, 0);
+  },
+  delStop(el) {
+    if (armed !== el.dataset.id) { armed = el.dataset.id; return render(); }
+    const s = active(); s.stops = s.stops.filter(x => x.id !== el.dataset.id); armed = null; save();
+  },
+  undo() { if (toast.undo) toast.undo(); $("toast").hidden = true; },
+  endSheet: sheetEnd, expense: sheetExpense, pastSheet: sheetPast, close: closeSheet,
+  end() {
+    const s = active(), pay = num($("endPay").value);
+    if (pay == null || pay < 0) return fail("endErr", "Type the total you earned this shift.");
+    if ($("endOdo")) {
+      const v = $("endOdo").value.trim();
+      if (v) { const o = num(v); if (o == null || o < lastOdo(s)) return fail("endErr", "The odometer should be at least " + Math.round(lastOdo(s)).toLocaleString("en-US") + "."); s.endOdo = o; }
+    } else {
+      const m = num($("endMiles").value);
+      if (m == null || m < 0) return fail("endErr", "Type the miles you drove this shift.");
+      if (Math.abs(m - shiftMiles(s)) > 0.05) s.milesOverride = m;
+    }
+    if (Math.abs(pay - shiftPay(s)) > 0.004) s.totalPay = pay;
+    s.end = Date.now(); closeSheet(); save();
+    const lb = state.settings.lastBackup, done = state.shifts.filter(x => x.end).length;
+    if ((lb && Date.now() - lb > 7 * 864e5) || (!lb && done >= 2))
+      openSheet('<h2>Shift saved</h2><div class="stack"><p style="margin:0">' + usd(shiftPay(s)) + ' earned, ' + mi(shiftMiles(s)) + ' miles.</p><p style="margin:0">' + (lb ? "Your last backup is over a week old." : "You have not backed up your log yet.") + ' Your log only lives on this phone, so take ten seconds to back it up.</p><button class="btn go" data-act="backup">Back up now</button><button class="btn ghost" data-act="close">Later</button></div>');
+    else toast("Shift saved: " + usd(shiftPay(s)) + ", " + mi(shiftMiles(s)) + " mi");
+  },
+  saveExp() {
+    const amt = num($("exAmt").value);
+    if (amt == null || amt <= 0) return fail("exErr", "Type the amount.");
+    dropSample();
+    state.expenses.push({id: uid(), t: Date.now(), cat: $("exCat").value, amount: amt, note: $("exNote").value.trim()});
+    closeSheet(); save(); toast("Expense saved: " + usd(amt));
+  },
+  savePast() {
+    const pay = num($("paPay").value), m = num($("paMi").value), hr = num($("paHr").value) || 0, d = $("paDate").value;
+    if (!d) return fail("paErr", "Pick the date.");
+    if (pay == null && m == null) return fail("paErr", "Type what you earned, the miles, or both.");
+    dropSample();
+    const start = new Date(d + "T12:00").getTime();
+    state.shifts.push({id: uid(), platform: $("paPlat").value, start, end: start + hr * 36e5 || start, startOdo: null, endOdo: null, stops: [], totalPay: pay || 0, milesOverride: m || 0});
+    closeSheet(); save(); toast("Past shift saved");
+  },
+  period(el) { period = el.dataset.k; render(); },
+  toggle(el) { openShift = openShift === el.dataset.id ? null : el.dataset.id; armed = null; render(); },
+  saveShift(el) {
+    const s = state.shifts.find(x => x.id === el.dataset.id), pay = num($("e-pay").value), m = num($("e-mi").value);
+    if (pay != null && pay >= 0) s.totalPay = pay;
+    if (m != null && m >= 0) s.milesOverride = m;
+    openShift = null; save(); toast("Shift updated");
+  },
+  delShift(el) {
+    if (armed !== el.dataset.id) { armed = el.dataset.id; return render(); }
+    state.shifts = state.shifts.filter(x => x.id !== el.dataset.id); armed = null; openShift = null; save();
+  },
+  delExp(el) {
+    if (armed !== el.dataset.id) { armed = el.dataset.id; return render(); }
+    state.expenses = state.expenses.filter(x => x.id !== el.dataset.id); armed = null; save();
+  },
+  odo(el) { state.settings.odoMode = el.dataset.v === "1"; save(); },
+  reportSheet() {
+    const opts = [["month", "This month"], ["lastMonth", "Last month"], ["quarter", "This quarter"], ["year", "This year"], ["lastYear", "Last year"], ["all", "Everything"]];
+    openSheet('<h2>Report for your records</h2><div class="stack">' + opts.map(o => '<button class="btn" data-act="report" data-k="' + o[0] + '" data-name="' + o[1] + '">' + o[1] + '</button>').join("") + '<button class="btn ghost" data-act="close">Cancel</button><p class="note">Opens a clean report you can save as a PDF or print for your tax preparer.</p></div>');
+  },
+  report(el) { closeSheet(); showReport(el.dataset.k, el.dataset.name); },
+  closeReport() { $("report").hidden = true; $("report").innerHTML = ""; },
+  printReport() { try { window.print(); } catch (e) { toast("Printing is blocked here. Open the app in your phone browser."); } },
+  csvLog() { sheetText("Mileage and earnings log", csvLog(), "mileage-log.csv"); },
+  csvExp() { sheetText("Expenses", csvExp(), "expenses.csv"); },
+  backup() { state.settings.lastBackup = Date.now(); save(); sheetText("Backup", JSON.stringify(state), "gig-driver-backup.json"); },
+  copyOut() {
+    const t = $("outText");
+    const done = () => toast("Copied");
+    const manual = () => { t.focus(); t.select(); toast("Text selected. Use your phone's copy option."); };
+    try { navigator.clipboard.writeText(t.value).then(done, manual); } catch (e) { manual(); }
+  },
+  dlOut(el) {
+    try {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([$("outText").value], {type: "text/plain"}));
+      a.download = el.dataset.name; document.body.appendChild(a); a.click(); a.remove();
+    } catch (e) { toast("Download is blocked here. Use Copy instead."); }
+  },
+  restoreSheet() {
+    openSheet('<h2>Restore from a backup</h2><div class="stack"><div class="field"><label for="inFile">Choose your backup file</label><input id="inFile" type="file" accept=".json,application/json,text/plain"></div>' +
+      '<div class="field"><label for="inText">Or paste the backup text</label><textarea id="inText" rows="5"></textarea></div><div class="err" id="inErr" hidden></div>' +
+      '<button class="btn go" data-act="restore">Restore</button><button class="btn ghost" data-act="close">Cancel</button><p class="note">Restoring replaces everything in the app with what is in the backup.</p></div>');
+  },
+  restore() {
+    const apply = txt => {
+      try {
+        const s = JSON.parse(txt);
+        if (!s || !Array.isArray(s.shifts)) throw 0;
+        s.settings = Object.assign({}, DEFAULTS.settings, s.settings || {}); s.expenses = s.expenses || []; s.sample = false;
+        state = s; closeSheet(); save(); toast("Backup restored: " + s.shifts.length + " shifts");
+      } catch (e) { fail("inErr", "That is not a backup from this app. Check you picked the right file."); }
+    };
+    const f = $("inFile").files[0];
+    if (f) { const r = new FileReader(); r.onload = () => apply(r.result); r.readAsText(f); } else apply($("inText").value);
+  }
+};
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-tab]");
+  if (t) {
+    tab = t.dataset.tab; armed = null;
+    for (const k of ["drive", "totals", "log", "settings"]) $("tab-" + k).hidden = k !== tab;
+    document.querySelectorAll(".nav button").forEach(b => b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+    render(); window.scrollTo(0, 0); return;
+  }
+  const a = e.target.closest("[data-act]");
+  if (a && ACT[a.dataset.act]) { e.preventDefault(); ACT[a.dataset.act](a); }
+  if (e.target === $("scrim")) closeSheet();
+});
+document.addEventListener("submit", e => {
+  e.preventDefault();
+  if (e.target.id !== "stopForm") return;
+  const s = active(), pv = $("stopPay").value.trim(), mv = $("stopMiles").value.trim();
+  const pay = pv ? num(pv) : 0, m = mv ? num(mv) : null;
+  if (!pv && !mv) return fail("stopErr", "Type what the stop paid, the miles, or both.");
+  if (pay == null || pay < 0) return fail("stopErr", "The amount earned does not look like a number.");
+  if (mv && (m == null || m < 0)) return fail("stopErr", "The miles do not look like a number.");
+  const stop = {id: uid(), t: Date.now(), pay, miles: 0};
+  if (m != null) {
+    if (state.settings.odoMode) {
+      const prev = lastOdo(s);
+      if (prev != null && m < prev) return fail("stopErr", "The odometer should be at least " + Math.round(prev).toLocaleString("en-US") + ".");
+      stop.odo = m; stop.miles = prev != null ? m - prev : 0;
+    } else stop.miles = m;
+  }
+  s.stops.push(stop); save();
+  toast("Stop " + s.stops.length + " saved: " + usd(pay) + (stop.miles ? ", " + mi(stop.miles) + " mi" : ""), () => { s.stops = s.stops.filter(x => x.id !== stop.id); save(); });
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.id === "stopPay") { e.preventDefault(); $("stopMiles").focus(); }
+  if (e.key === "Escape" && !$("scrim").hidden) closeSheet();
+});
+document.addEventListener("change", e => {
+  const t = e.target, st = state.settings;
+  if (t.id === "setPct") { const n = num(t.value); if (n != null && n >= 0 && n <= 60) st.pct = n; save(); }
+  if (t.dataset.rate != null) { const n = num(t.value); if (n != null && n > 0 && n < 5) st.rates[+t.dataset.rate].rate = n; save(); }
+  if (t.id === "setPlat") {
+    const list = t.value.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 12);
+    if (list.length) { st.platforms = list; if (!list.includes(st.lastPlatform)) st.lastPlatform = list[0]; }
+    save();
+  }
+});
+
+function boot(hot) { state = load(hot); render(); }
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => state);
+if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data);
+</script>
+</body>
+</html>
